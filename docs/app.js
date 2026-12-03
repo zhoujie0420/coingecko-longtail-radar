@@ -7,6 +7,16 @@ import {
 
 const COINGECKO_ENDPOINT =
   'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=volume_desc&per_page=45&sparkline=false&price_change_percentage=24h,7d';
+const GECKOTERMINAL_SOLANA_POOLS =
+  'https://api.geckoterminal.com/api/v2/networks/solana/trending_pools';
+const SOLANA_RPC = 'https://api.mainnet-beta.solana.com';
+
+const FALLBACK_SOLANA_POOLS = [
+  { name: 'SOL / USDC', dex: 'Raydium CLMM', volume24h: 184200000, change24h: 4.8, fdvUsd: 78500000000 },
+  { name: 'JUP / SOL', dex: 'Orca Whirlpools', volume24h: 42900000, change24h: 11.4, fdvUsd: 1620000000 },
+  { name: 'PYTH / USDC', dex: 'Meteora DLMM', volume24h: 27400000, change24h: 8.2, fdvUsd: 1140000000 },
+  { name: 'KMNO / SOL', dex: 'Raydium', volume24h: 14800000, change24h: 16.5, fdvUsd: 185000000 },
+];
 
 const SECTOR_COLORS = {
   'Solana Eco': '#14f195',
@@ -17,6 +27,8 @@ const SECTOR_COLORS = {
 
 const state = {
   rawMarkets: FALLBACK_MARKETS,
+  solanaPools: FALLBACK_SOLANA_POOLS,
+  solanaEpoch: null,
   source: 'CACHED SNAPSHOT',
   generatedAt: new Date().toISOString(),
   category: 'All Long-Tail',
@@ -267,7 +279,7 @@ function drawScatterPlot(analysis) {
   const items = analysis.items;
   const minLogX = Math.log10(5_000_000); // $5M
   const maxLogX = Math.log10(120_000_000_000); // $120B
-  const maxVel = Math.max(0.46, ...items.map((i) => i.velocityRatio * 1.12));
+  const maxVel = Math.min(1.0, Math.max(0.46, ...items.map((i) => Math.min(0.95, i.velocityRatio * 1.12))));
 
   const xForMcap = (mcap) => {
     const clamped = Math.max(5_000_000, Math.min(120_000_000_000, mcap));
@@ -276,7 +288,8 @@ function drawScatterPlot(analysis) {
   };
 
   const yForVel = (vel) => {
-    const ratio = Math.max(0, Math.min(1, vel / maxVel));
+    const clampedVel = Math.min(maxVel * 0.96, Math.max(0, vel));
+    const ratio = clampedVel / maxVel;
     return pad.top + plotH - ratio * plotH;
   };
 
@@ -314,11 +327,14 @@ function drawScatterPlot(analysis) {
   }
 
   // Y ticks (Velocity)
-  const yTicks = [0, 0.12, 0.25, 0.4];
+  const yTicks = [0, 0.12, 0.25, 0.4, 0.75];
   ctx.textAlign = 'right';
+  let lastTickY = Infinity;
   for (const yVal of yTicks) {
     if (yVal > maxVel) continue;
     const y = yForVel(yVal);
+    if (Math.abs(lastTickY - y) < 20) continue;
+    lastTickY = y;
     ctx.strokeStyle = yVal === 0.12 ? 'rgba(20, 241, 149, 0.38)' : 'rgba(30, 42, 61, 0.8)';
     ctx.lineWidth = 1;
     ctx.setLineDash(yVal === 0.12 ? [5, 4] : []);
@@ -406,6 +422,31 @@ function drawScatterPlot(analysis) {
   state.plottedPoints = points;
 }
 
+function renderSolanaOnchain() {
+  const pill = document.getElementById('solana-rpc-pill');
+  const label = document.getElementById('solana-rpc-label');
+  const strip = document.getElementById('solana-pools-strip');
+  if (!strip) return;
+
+  if (state.solanaEpoch && label && pill) {
+    pill.className = 'source-badge source-live';
+    label.textContent = `Solana Mainnet Epoch ${state.solanaEpoch.epoch} · Slot ${state.solanaEpoch.absoluteSlot.toLocaleString()}`;
+  } else if (label) {
+    label.textContent = 'Solana Onchain Pools (GeckoTerminal Snapshot)';
+  }
+
+  strip.innerHTML = (state.solanaPools || FALLBACK_SOLANA_POOLS)
+    .slice(0, 4)
+    .map(
+      (pool) => `
+      <div class="sol-pool-card">
+        <div class="sol-pool-name">${pool.name} <span class="sector-pill sector-solana">${pool.dex}</span></div>
+        <div class="sol-pool-meta">24h Vol: ${fmtUsd(pool.volume24h)} · <span class="${pool.change24h >= 0 ? 'pos' : 'neg'}">${fmtPct(pool.change24h)}</span></div>
+      </div>`
+    )
+    .join('');
+}
+
 function renderAll() {
   const analysis = analyzeMarketSnapshot(state.rawMarkets, {
     category: state.category,
@@ -425,6 +466,7 @@ function renderAll() {
   updateSourceBadge();
   renderKpis(analysis);
   renderRotationStrip(analysis);
+  renderSolanaOnchain();
   renderInspector(selectedItem);
   renderTable(analysis);
   drawScatterPlot(analysis);
@@ -471,6 +513,35 @@ async function fetchLiveCoinGecko() {
     state.source = 'CACHED SNAPSHOT';
     state.generatedAt = new Date().toISOString();
   } finally {
+    // Also fetch live CoinGecko Onchain (GeckoTerminal Solana trending pools) & Solana Mainnet RPC epoch
+    try {
+      const [gtRes, rpcRes] = await Promise.allSettled([
+        fetch(GECKOTERMINAL_SOLANA_POOLS, { headers: { Accept: 'application/json' } }),
+        fetch(SOLANA_RPC, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getEpochInfo' }),
+        }),
+      ]);
+      if (gtRes.status === 'fulfilled' && gtRes.value.ok) {
+        const gtJson = await gtRes.value.json();
+        const pools = Array.isArray(gtJson?.data)
+          ? gtJson.data.slice(0, 4).map((p) => ({
+              name: p.attributes?.name || 'SOL Pool',
+              dex: p.relationships?.dex?.data?.id || 'Solana DEX',
+              volume24h: Number(p.attributes?.volume_usd?.h24) || 0,
+              change24h: Number(p.attributes?.price_change_percentage?.h24) || 0,
+            }))
+          : null;
+        if (pools && pools.length > 0) state.solanaPools = pools;
+      }
+      if (rpcRes.status === 'fulfilled' && rpcRes.value.ok) {
+        const rpcJson = await rpcRes.value.json();
+        if (rpcJson?.result?.epoch) state.solanaEpoch = rpcJson.result;
+      }
+    } catch {
+      // keep Solana fallback
+    }
     clearTimeout(timeoutId);
     dom.refreshBtn.disabled = false;
     dom.refreshBtn.textContent = '↻ Refresh Live';
