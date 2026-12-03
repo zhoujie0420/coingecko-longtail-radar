@@ -1,0 +1,19 @@
+{
+  "name": "coingecko-longtail-radar",
+  "version": "1.0.0",
+  "description": "TailPulse — CoinGecko Long-Tail Discovery & Velocity Radar for Solana and emerging crypto narratives",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "coingecko",
+    "solana",
+    "long-tail",
+    "analytics",
+    "crypto",
+    "superteam"
+  ],
+  "author": "Jie Zhou",
+  "license": "MIT"
+}

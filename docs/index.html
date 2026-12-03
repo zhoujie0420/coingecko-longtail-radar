@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TailPulse — CoinGecko Long-Tail Discovery &amp; Velocity Radar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="terminal-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="pulse-dot"></span>
+          <span>TP</span>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1>TailPulse</h1>
+            <span class="subtitle-pill">CoinGecko Long-Tail Velocity Radar</span>
+          </div>
+          <p class="brand-tagline">
+            Detecting high-turnover micro/mid-cap rotations ($5M–$500M) across Solana, AI/DePIN &amp; DeFi before mega-cap crowding.
+          </p>
+        </div>
+      </div>
+
+      <div class="status-controls">
+        <div id="data-source-badge" class="source-badge source-cached" title="CoinGecko API connection status">
+          <span class="status-led"></span>
+          <span id="data-source-label">CACHED SNAPSHOT</span>
+        </div>
+        <span id="last-updated" class="timestamp-text">Syncing...</span>
+        <button id="refresh-btn" class="btn btn-ghost" type="button" title="Fetch live CoinGecko API v3 markets">
+          ↻ Refresh Live
+        </button>
+      </div>
+    </header>
+
+    <!-- Top KPI Strip -->
+    <section class="kpi-grid" aria-label="Key Rotation Metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Tracked Long-Tail Assets</div>
+        <div class="kpi-value" id="kpi-tracked">—</div>
+        <div class="kpi-sub" id="kpi-tracked-sub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Median Turnover Velocity</div>
+        <div class="kpi-value accent-cyan" id="kpi-velocity">—</div>
+        <div class="kpi-sub">24h Volume / Market Cap</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Top Breakout Alert</div>
+        <div class="kpi-value accent-emerald" id="kpi-top-breakout">—</div>
+        <div class="kpi-sub" id="kpi-top-breakout-sub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Solana Eco Share</div>
+        <div class="kpi-value accent-violet" id="kpi-solana-share">—</div>
+        <div class="kpi-sub" id="kpi-solana-share-sub">—</div>
+      </article>
+    </section>
+
+    <!-- Primary Analytics Grid: Quadrant Scatter Plot + Token Alpha Inspector -->
+    <section class="analytics-grid">
+      <div class="panel scatter-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Velocity Ratio vs. Market Cap (Log Scale)</h2>
+            <p class="panel-desc">
+              Click any bubble to inspect score breakdown. Upper-left marks <strong>High Velocity Breakouts</strong>; upper-right marks <strong>Crowded Large-Caps</strong>.
+            </p>
+          </div>
+          <div class="legend-row" aria-label="Sector Legend">
+            <span class="legend-item"><i class="dot dot-solana"></i>Solana Eco</span>
+            <span class="legend-item"><i class="dot dot-ai"></i>AI / DePIN</span>
+            <span class="legend-item"><i class="dot dot-defi"></i>DeFi</span>
+            <span class="legend-item"><i class="dot dot-gaming"></i>Gaming</span>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="quadrant-canvas" aria-label="Velocity Ratio vs Market Cap Quadrant Scatter Plot"></canvas>
+          <div id="canvas-tooltip" class="canvas-tooltip hidden" role="status"></div>
+        </div>
+      </div>
+
+      <aside class="panel inspector-panel" aria-label="Token Alpha Inspector">
+        <div class="panel-header inspector-header">
+          <div>
+            <h2>Token Alpha Inspector</h2>
+            <p class="panel-desc">Deterministic 0–100 Breakout Decomposition</p>
+          </div>
+          <span id="inspector-quadrant" class="quadrant-pill">—</span>
+        </div>
+
+        <div id="inspector-body" class="inspector-body">
+          <div class="inspector-token-head">
+            <div>
+              <div class="inspector-symbol-row">
+                <span id="ins-symbol" class="ins-symbol">—</span>
+                <span id="ins-category" class="sector-pill">—</span>
+                <span id="ins-tier" class="tier-pill">—</span>
+              </div>
+              <div id="ins-name" class="ins-name">Select a token</div>
+            </div>
+            <div class="score-badge-box">
+              <div class="score-label">BREAKOUT</div>
+              <div id="ins-score" class="score-number">—</div>
+            </div>
+          </div>
+
+          <div class="breakdown-list">
+            <div class="breakdown-row">
+              <div class="breakdown-meta">
+                <span>Turnover Velocity</span>
+                <span id="bd-velocity-val" class="mono">0 / 38</span>
+              </div>
+              <div class="bar-track"><div id="bd-velocity-bar" class="bar-fill fill-emerald"></div></div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-meta">
+                <span>$5M–$500M Asymmetry</span>
+                <span id="bd-asymmetry-val" class="mono">0 / 24</span>
+              </div>
+              <div class="bar-track"><div id="bd-asymmetry-bar" class="bar-fill fill-cyan"></div></div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-meta">
+                <span>24h vs 7d Acceleration</span>
+                <span id="bd-momentum-val" class="mono">0 / 24</span>
+              </div>
+              <div class="bar-track"><div id="bd-momentum-bar" class="bar-fill fill-violet"></div></div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-meta">
+                <span>Liquidity Health Tier</span>
+                <span id="bd-liquidity-val" class="mono">0 / 14</span>
+              </div>
+              <div class="bar-track"><div id="bd-liquidity-bar" class="bar-fill fill-amber"></div></div>
+            </div>
+          </div>
+
+          <div class="inspector-metrics-grid">
+            <div class="metric-cell">
+              <span class="metric-k">Price</span>
+              <span id="ins-price" class="metric-v mono">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">Market Cap</span>
+              <span id="ins-mcap" class="metric-v mono">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">24h Volume</span>
+              <span id="ins-vol" class="metric-v mono">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">Velocity Ratio</span>
+              <span id="ins-vel" class="metric-v mono">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">24h Change</span>
+              <span id="ins-24h" class="metric-v mono">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">7d Change</span>
+              <span id="ins-7d" class="metric-v mono">—</span>
+            </div>
+          </div>
+
+          <div class="verdict-box" id="ins-verdict">
+            Select any token on the quadrant scatter plot or radar table to inspect its rotation profile.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Sector Rotation Strip -->
+    <section class="rotation-strip" id="rotation-strip" aria-label="Sector Narrative Rotation"></section>
+
+    <!-- Radar Controls + Table -->
+    <section class="panel table-panel">
+      <div class="toolbar">
+        <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Narrative Categories">
+          <button class="tab-btn active" data-category="All Long-Tail" type="button">All Long-Tail</button>
+          <button class="tab-btn" data-category="Solana Eco" type="button">Solana Eco</button>
+          <button class="tab-btn" data-category="AI / DePIN" type="button">AI / DePIN</button>
+          <button class="tab-btn" data-category="DeFi" type="button">DeFi</button>
+          <button class="tab-btn" data-category="Gaming" type="button">Gaming</button>
+        </div>
+
+        <div class="action-group">
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Filter symbol, name, tag..."
+              autocomplete="off"
+            />
+          </label>
+          <button id="copy-brief-btn" class="btn btn-primary" type="button">
+            Copy Markdown Brief
+          </button>
+          <button id="download-csv-btn" class="btn btn-secondary" type="button">
+            Download CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="radar-table">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Token</th>
+              <th>Sector</th>
+              <th class="num">Price</th>
+              <th class="num">Market Cap</th>
+              <th class="num">24h Volume</th>
+              <th class="num">Velocity</th>
+              <th class="num">24h %</th>
+              <th class="num">7d %</th>
+              <th>Liquidity</th>
+              <th>Quadrant</th>
+              <th class="num">Score</th>
+            </tr>
+          </thead>
+          <tbody id="radar-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="terminal-footer">
+      <span>TailPulse · Built for Superteam Earn &times; CoinGecko Long-Tail Hackathon</span>
+      <span>Data: CoinGecko Public API v3 (<span class="mono">/api/v3/coins/markets</span>) with offline snapshot resilience</span>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
